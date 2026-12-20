@@ -35,7 +35,7 @@ jobs:
           print('~~~',file=report)
           brand=re.compile(r'tide[\s._-]*power|т[аa]йд|9715460813|1237700622499|тиде[ -]*пауэр',re.I)
           placeholder='<div style="display:grid;place-items:center;gap:24px;padding:56px 20px;text-align:center;background:#f6f8fb;border-radius:12px;margin:28px 0"><img alt="ПромСнаб" src="/promsnab/_assets/promsnab-logo.png" style="width:200px;max-width:75%;height:auto;display:block"><p style="margin:0">Информация готовится к публикации.</p></div>'
-          changed=[]; extra=[]; imgs=set()
+          changed=[]
           pages=sorted(Path('.').rglob('*.html'))
           for page in pages:
            s=page.read_text()
@@ -69,43 +69,45 @@ jobs:
            if p.suffix not in ['.html','.css','.js','.svg','.json','.txt','.xml']:continue
            s=html.unescape(p.read_text())
            if brand.search(s):errors.append(str(p))
-           if p.suffix=='.html':
-            if 'katalog-produktsii' not in str(p):
-             extra.append(str(p));imgs.update(re.findall(r'_assets/([a-f0-9]{20}\.(?:webp|png|jpg|jpeg))',s))
-            if re.search('генератор|электростанц|дизельн|Листер|Гонг Конг',s,re.I) and 'katalog-produktsii' not in str(p):log('legacy?',str(p))
+          
           log('checked',len(pages),'changed',len(changed),'remaining',errors)
-          log('other pages',extra);log('img',sorted(imgs))
           from base64 import b64encode
           assets=Path('_assets')
           logo=b64encode((assets/'promsnab-logo.png').read_bytes()).decode()
           wall=b64encode((assets/'6d2005b744041e22dc42.webp').read_bytes()).decode()
-          repl={'4c8d9e0c88d18938496e.ico':'promsnab-mark.svg','6fa8da86146412a4bb56.webp':'promsnab-dealers.svg','57130ff6bec896ae4373.webp':'promsnab-dealers-mobile.svg','e6543f46165eea5d3389.jpg':'promsnab-project.svg','ebc1d42ce984dd1d6c45.webp':'promsnab-delivery.svg'}
+          repl={'4c8d9e0c88d18938496e.ico':'promsnab-mark.svg','6fa8da86146412a4bb56.webp':'promsnab-dealers-v2.svg','57130ff6bec896ae4373.webp':'promsnab-dealers-mobile.svg','e6543f46165eea5d3389.jpg':'promsnab-project.svg','ebc1d42ce984dd1d6c45.webp':'promsnab-delivery.svg'}
           (assets/'promsnab-mark.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#194e87"/><path fill="white" d="M6 26V6h20v20h-6V11h-8v15Z"/></svg>')
           def panel(name,w,h,x,y,l,points):
            (assets/f'promsnab-{name}.svg').write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
            <rect width="100%" height="100%" fill="#fafafa"/><image width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/webp;base64,{wall}"/>
            <path d="{points}" fill="#e7eff8" stroke="#1a4d84" stroke-width="6"/>
            <image x="{x}" y="{y}" width="{l}" height="{l*.35}" xlink:href="data:image/png;base64,{logo}"/></svg>''')
-          panel('dealers',1400,315,1060,110,280,'M1000 -10L850 180H970L875 330H1410V-10Z')
+          panel('dealers-v2',1400,315,1035,116,235,'M1000 -10L850 180H970L875 330H1410V-10Z')
           panel('dealers-mobile',389,720,80,570,229,'M-10 393L205 500V442L401 545V730H-10Z')
           panel('project',1018,500,309,180,400,'M1050 110L760 530H1050Z')
           panel('delivery',1400,350,525,114,350,'M1450 -20H1270L1020 380H1450Z')
-          refs=collections.Counter();art=set();variants=[]
+          repl.update({"1fc949f788f5c9710872.webp":"promsnab-dealers-mobile.svg","2774934f69f7bd43809e.jpg":"promsnab-logo.png","2facf1f16b021652ef3c.png":"promsnab-logo.png","33b4a1bbce839d65c582.webp":"promsnab-delivery.svg","57a9518dfccf6ba855b8.webp":"promsnab-logo.png","802de1c83bbc3c0f8af4.webp":"promsnab-project.svg","805bcfc66ca781221fe0.webp":"promsnab-delivery.svg","94df2f97fd03d6493042.webp":"promsnab-project.svg","b9d17e5ed6d49e875cee.webp":"promsnab-project.svg"})
+          refs=collections.Counter();variants=[]
           for p in sorted(Path('.').rglob('*')):
            if p.suffix not in ['.html','.css','.js','.json']:continue
            s=p.read_text();before=s
            for old,new in repl.items():
             if old in s:
-             refs[old]+=1;s=s.replace(old,new)
+             refs[old]+=1
+             s=s.replace(old,new)
              if old.endswith('.ico'):s=s.replace('image/x-icon','image/svg+xml')
-             else:variants.append(str(p))
+             elif p.suffix=='.html':variants.append(str(p))
            if 'promsnab-delivery.svg' in s or 'promsnab-project.svg' in s:
             banner='promsnab-delivery.svg' if 'promsnab-delivery.svg' in s else 'promsnab-project.svg'
             s=re.sub(r'<img[^>]*class="name__image _mobile"(?![^>]*src=)[^>]*>',f'<img class="name__image _mobile" src="/promsnab/_assets/{banner}" alt="ПромСнаб">',s)
            if before!=s:p.write_text(s)
-           art.update(re.findall(r'([a-f0-9]{20}\.(?:webp|png|jpg|jpeg|gif|ico))',s))
           for old in repl:(assets/old).unlink(missing_ok=True)
-          log('replaced',dict(refs));log('banner pages',sorted(set(variants)));log('additional images',sorted(art-imgs)[:45])
+          log('replaced',dict(refs));log('banner page count',len(set(variants)))
+          for page in pages:
+           s=page.read_text()
+           assert not any(k in s for k in repl),page
+           assert 'promsnab-mark.svg' in s and not brand.search(html.unescape(s)),page
+          for v in repl.values():assert (assets/v).is_file(),v
           import subprocess,shutil
           pdfs=list(Path('.').rglob('*.pdf'));bad=[];empty=[]
           for pdf in pdfs:
@@ -114,7 +116,7 @@ jobs:
            if not t:empty.append(pdf.name)
            if brand.search(t):bad.append(pdf.name)
           log('pdf',len(pdfs),len(empty),empty[:4],len(bad),bad[:8]);print('~~~',file=report)
-          assert not errors and not bad
+          assert not errors and not bad and not empty
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
