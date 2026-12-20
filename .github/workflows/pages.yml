@@ -20,6 +20,29 @@ jobs:
           echo "f3df374230905b208d55818395148189f514ffe65ceaad4f7eacf4f7372f4d07  /tmp/site.zip" | sha256sum -c -
           unzip -q /tmp/site.zip -d public
           test -f public/index.html
+      - name: Inspect public site
+        shell: python
+        run: |
+          import os,re,html,collections
+          from pathlib import Path
+          os.chdir('public')
+          files=sorted(p for p in Path('.').rglob('*') if p.is_file())
+          rx=re.compile('tide|тайд|тиде|тид[ -]?пау|тaйд',re.I)
+          out=open(os.environ['GITHUB_STEP_SUMMARY'],'a')
+          def log(*a):print('PS:',*a,file=out)
+          print('```',file=out)
+          log(collections.Counter(p.suffix for p in files))
+          seen=collections.Counter(); names=[]; hits=[]
+          for p in files:
+           if rx.search(str(p)):names.append(p.name)
+           if p.suffix not in ['.htm','.html','.css','.js','.svg','.json','.xml','.txt','.webmanifest']:continue
+           s=html.unescape(p.read_text(errors='replace'))
+           if rx.search(s):hits.append(str(p))
+           for m in rx.finditer(s):
+            key=re.sub(r'\s+',' ',s[max(0,m.start()-44):m.end()+74]);seen[key]+=1
+          log('names',len(names),names[:40]);log('hits',len(hits),[Path(x).name for x in hits if not x.endswith('.html')][:40]);log('pages',[x for x in hits if not 'katalog-produktsii' in x][:35]);log('distinct',len(seen))
+          for k,v in seen.most_common(80):log(v,k)
+          log('images',[p.name for p in files if p.suffix.lower() in ['.png','.jpg','.webp','.svg','.jpeg'] and 'promsnab-item' not in p.name][:120]);print('```',file=out)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
