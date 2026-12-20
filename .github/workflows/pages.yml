@@ -75,6 +75,37 @@ jobs:
             if re.search('генератор|электростанц|дизельн|Листер|Гонг Конг',s,re.I) and 'katalog-produktsii' not in str(p):log('legacy?',str(p))
           log('checked',len(pages),'changed',len(changed),'remaining',errors)
           log('other pages',extra);log('img',sorted(imgs))
+          from base64 import b64encode
+          assets=Path('_assets')
+          logo=b64encode((assets/'promsnab-logo.png').read_bytes()).decode()
+          wall=b64encode((assets/'6d2005b744041e22dc42.webp').read_bytes()).decode()
+          repl={'4c8d9e0c88d18938496e.ico':'promsnab-mark.svg','6fa8da86146412a4bb56.webp':'promsnab-dealers.svg','57130ff6bec896ae4373.webp':'promsnab-dealers-mobile.svg','e6543f46165eea5d3389.jpg':'promsnab-project.svg','ebc1d42ce984dd1d6c45.webp':'promsnab-delivery.svg'}
+          (assets/'promsnab-mark.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#194e87"/><path fill="white" d="M6 26V6h20v20h-6V11h-8v15Z"/></svg>')
+          def panel(name,w,h,x,y,l,points):
+           (assets/f'promsnab-{name}.svg').write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
+           <rect width="100%" height="100%" fill="#fafafa"/><image width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/webp;base64,{wall}"/>
+           <path d="{points}" fill="#e7eff8" stroke="#1a4d84" stroke-width="6"/>
+           <image x="{x}" y="{y}" width="{l}" height="{l*.35}" xlink:href="data:image/png;base64,{logo}"/></svg>''')
+          panel('dealers',1400,315,1060,110,280,'M1000 -10L850 180H970L875 330H1410V-10Z')
+          panel('dealers-mobile',389,720,80,570,229,'M-10 393L205 500V442L401 545V730H-10Z')
+          panel('project',1018,500,309,180,400,'M1050 110L760 530H1050Z')
+          panel('delivery',1400,350,525,114,350,'M1450 -20H1270L1020 380H1450Z')
+          refs=collections.Counter();art=set();variants=[]
+          for p in sorted(Path('.').rglob('*')):
+           if p.suffix not in ['.html','.css','.js','.json']:continue
+           s=p.read_text();before=s
+           for old,new in repl.items():
+            if old in s:
+             refs[old]+=1;s=s.replace(old,new)
+             if old.endswith('.ico'):s=s.replace('image/x-icon','image/svg+xml')
+             else:variants.append(str(p))
+           if 'promsnab-delivery.svg' in s or 'promsnab-project.svg' in s:
+            banner='promsnab-delivery.svg' if 'promsnab-delivery.svg' in s else 'promsnab-project.svg'
+            s=re.sub(r'<img[^>]*class="name__image _mobile"(?![^>]*src=)[^>]*>',f'<img class="name__image _mobile" src="/promsnab/_assets/{banner}" alt="ПромСнаб">',s)
+           if before!=s:p.write_text(s)
+           art.update(re.findall(r'([a-f0-9]{20}\.(?:webp|png|jpg|jpeg|gif|ico))',s))
+          for old in repl:(assets/old).unlink(missing_ok=True)
+          log('replaced',dict(refs));log('banner pages',sorted(set(variants)));log('additional images',sorted(art-imgs)[:45])
           import subprocess,shutil
           pdfs=list(Path('.').rglob('*.pdf'));bad=[];empty=[]
           for pdf in pdfs:
