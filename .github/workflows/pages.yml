@@ -20,29 +20,70 @@ jobs:
           echo "f3df374230905b208d55818395148189f514ffe65ceaad4f7eacf4f7372f4d07  /tmp/site.zip" | sha256sum -c -
           unzip -q /tmp/site.zip -d public
           test -f public/index.html
-      - name: Inspect public site
+      - run: |
+          python -m pip install --quiet beautifulsoup4==4.13.4
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+      - name: Apply PromSnab placeholders and validate pages
         shell: python
         run: |
-          import os,re,html,collections
+          import os, re, html, collections
           from pathlib import Path
+          from bs4 import BeautifulSoup
           os.chdir('public')
-          files=sorted(p for p in Path('.').rglob('*') if p.is_file())
-          rx=re.compile('tide|тайд|тиде|тид[ -]?пау|тaйд',re.I)
-          out=open(os.environ['GITHUB_STEP_SUMMARY'],'a')
-          def log(*a):print('PS:',*a,file=out)
-          print('```',file=out)
-          log(collections.Counter(p.suffix for p in files))
-          seen=collections.Counter(); names=[]; hits=[]
-          for p in files:
-           if rx.search(str(p)):names.append(p.name)
-           if p.suffix not in ['.htm','.html','.css','.js','.svg','.json','.xml','.txt','.webmanifest']:continue
-           s=html.unescape(p.read_text(errors='replace'))
-           if rx.search(s):hits.append(str(p))
-           for m in rx.finditer(s):
-            key=re.sub(r'\s+',' ',s[max(0,m.start()-44):m.end()+74]);seen[key]+=1
-          log('names',len(names),names[:40]);log('hits',len(hits),[Path(x).name for x in hits if not x.endswith('.html')][:40]);log('pages',[x for x in hits if not 'katalog-produktsii' in x][:35]);log('distinct',len(seen))
-          for k,v in seen.most_common(80):log(v,k)
-          log('images',[p.name for p in files if p.suffix.lower() in ['.png','.jpg','.webp','.svg','.jpeg'] and 'promsnab-item' not in p.name][:120]);print('```',file=out)
+          report=open(os.environ['GITHUB_STEP_SUMMARY'],'a')
+          def log(*args):print('PS:',*args,file=report)
+          print('~~~',file=report)
+          brand=re.compile(r'tide[\s._-]*power|т[аa]йд|9715460813|1237700622499|тиде[ -]*пауэр',re.I)
+          placeholder='<div style="display:grid;place-items:center;gap:24px;padding:56px 20px;text-align:center;background:#f6f8fb;border-radius:12px;margin:28px 0"><img alt="ПромСнаб" src="/promsnab/_assets/promsnab-logo.png" style="width:200px;max-width:75%;height:auto;display:block"><p style="margin:0">Информация готовится к публикации.</p></div>'
+          changed=[]; extra=[]; imgs=set()
+          pages=sorted(Path('.').rglob('*.html'))
+          for page in pages:
+           s=page.read_text()
+           if not brand.search(html.unescape(s)):continue
+           dom=BeautifulSoup(s,'html.parser')
+           if str(page)=='kontakty/index.html':
+            for x in dom.select('.contacts__item,.contacts__row,.request__link'):
+             if x.parent and brand.search(str(x)):
+              if 'contacts__row' in x.get('class',[]) and x.select('.contacts__item'):continue
+              x.decompose()
+            for x in dom.find_all(string=lambda t:t and brand.search(t)):
+             if x.parent:x.extract()
+           elif str(page)=='nashi-proekty/index.html':
+            box=dom.select_one('.projects__description');box.clear();box.string='ПромСнаб'
+           elif page.parts[0] in ['informatsiya','o-kompanii']:
+            box=dom.select_one('.content__box');assert box,page
+            box.clear();box.append(BeautifulSoup(placeholder,'html.parser'))
+            if page.name=='istoriya-tp.html':
+             for el in dom.select('title,h1,.name__item'):
+              if brand.search(el.get_text()):el.string='О компании «ПромСнаб»'
+           else:raise ValueError(page)
+           for el in dom.select('[name=pagetitle]'):
+            for key in ['value','placeholder']:
+             if brand.search(el.get(key,'')):el[key]='О компании «ПромСнаб»'
+           s=str(dom)
+           for m in brand.finditer(s):log('remaining',str(page),s[m.start()-65:m.end()+55].replace('\n',' '))
+           page.write_text(s);changed.append(str(page))
+          js=Path('_preview/preview.js');js.write_text(js.read_text().replace('tidepower-preview-cookie','promsnab-preview-cookie'))
+          errors=[]
+          for p in sorted(Path('.').rglob('*')):
+           if p.suffix not in ['.html','.css','.js','.svg','.json','.txt','.xml']:continue
+           s=html.unescape(p.read_text())
+           if brand.search(s):errors.append(str(p))
+           if p.suffix=='.html':
+            if 'katalog-produktsii' not in str(p):
+             extra.append(str(p));imgs.update(re.findall(r'_assets/([a-f0-9]{20}\.(?:webp|png|jpg|jpeg))',s))
+            if re.search('генератор|электростанц|дизельн|Листер|Гонг Конг',s,re.I) and 'katalog-produktsii' not in str(p):log('legacy?',str(p))
+          log('checked',len(pages),'changed',len(changed),'remaining',errors)
+          log('other pages',extra);log('img',sorted(imgs))
+          import subprocess,shutil
+          pdfs=list(Path('.').rglob('*.pdf'));bad=[];empty=[]
+          for pdf in pdfs:
+           r=subprocess.run(['pdftotext',str(pdf),'-'],capture_output=True,timeout=12)
+           t=r.stdout.decode(errors='ignore').strip()
+           if not t:empty.append(pdf.name)
+           if brand.search(t):bad.append(pdf.name)
+          log('pdf',len(pdfs),len(empty),empty[:4],len(bad),bad[:8]);print('~~~',file=report)
+          assert not errors and not bad
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
